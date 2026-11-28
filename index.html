@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="受診アンケート">
+<title>受診アンケート</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { width:100%; height:100%; font-family:-apple-system,'Hiragino Sans','Hiragino Kaku Gothic ProN',sans-serif; background:#f0f4f8; overflow:hidden; user-select:none; -webkit-user-select:none; }
+
+.page { position:absolute; inset:0; display:none; flex-direction:column; }
+.page.active { display:flex; }
+
+/* ══ 患者入力ページ（高齢者向け大型UI） ══ */
+#page-csat { align-items:center; justify-content:center; padding:32px 28px; background:#f0f4f8; }
+.hospital-name { font-size:18px; font-weight:600; color:#4a6070; letter-spacing:.06em; margin-bottom:28px; }
+.main-question { font-size:clamp(30px,5vw,46px); font-weight:700; color:#0d1f2d; text-align:center; line-height:1.5; margin-bottom:36px; }
+.btn-group { display:flex; flex-direction:column; gap:20px; width:100%; max-width:500px; }
+.csat-btn { display:flex; align-items:center; gap:24px; padding:28px 32px; border-radius:24px; border:none; font-size:clamp(30px,4.5vw,44px); font-weight:700; cursor:pointer; transition:transform .12s,opacity .12s; -webkit-appearance:none; box-shadow:0 4px 14px rgba(0,0,0,.18); }
+.csat-btn:active { transform:scale(.97); opacity:.85; }
+.csat-btn:disabled { opacity:.45; pointer-events:none; }
+.csat-btn .emoji { font-size:clamp(52px,7vw,72px); }
+.csat-btn .label { flex:1; line-height:1.4; }
+.csat-btn small { font-size:0.8em; opacity:0.9; font-weight:600; }
+.btn-happy   { background:#1a6fa8; color:#ffffff; }
+.btn-neutral { background:#5a6a7a; color:#ffffff; }
+.btn-sad     { background:#c06000; color:#ffffff; }
+.anon-note { margin-top:28px; font-size:16px; color:#7a8fa6; display:flex; align-items:center; gap:6px; }
+
+/* サンクス画面 */
+.screen { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px 32px; background:#f0f4f8; opacity:0; pointer-events:none; transition:opacity .3s; }
+.screen.active { opacity:1; pointer-events:all; }
+.check-wrap { width:110px; height:110px; border-radius:50%; background:#c8efe0; display:flex; align-items:center; justify-content:center; margin-bottom:32px; }
+.thanks-title { font-size:clamp(26px,4vw,38px); font-weight:700; color:#0d1f2d; text-align:center; margin-bottom:14px; line-height:1.5; }
+.thanks-sub { font-size:clamp(20px,3vw,28px); color:#3a5060; text-align:center; line-height:1.7; }
+.progress-wrap { margin-top:40px; width:200px; height:6px; background:#d8e4ee; border-radius:99px; overflow:hidden; }
+.progress-fill { height:100%; background:#1a6fa8; border-radius:99px; }
+.countdown-txt { margin-top:12px; font-size:16px; color:#7a8fa6; }
+
+/* スタッフ用ダッシュボードボタン（長押し起動） */
+.dash-fab { position:fixed; bottom:24px; right:24px; width:48px; height:48px; border-radius:50%; background:#ccd8e0; border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(0,0,0,.12); z-index:100; opacity:0.5; }
+.dash-fab svg { width:20px; height:20px; }
+.dash-fab-hint { position:fixed; bottom:78px; right:16px; font-size:10px; color:#aab; background:#fff; padding:4px 8px; border-radius:6px; box-shadow:0 1px 6px rgba(0,0,0,.1); display:none; }
+.dash-fab-hint.show { display:block; }
+
+/* 衛生POP */
+.hygiene-badge { position:fixed; bottom:28px; left:24px; background:#fff; border-radius:12px; padding:9px 14px; display:flex; align-items:center; gap:7px; font-size:12px; color:#5a7080; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+
+/* 最終回答・経過時間 */
+.last-answer { position:fixed; top:16px; right:16px; font-size:11px; color:#aab; background:#fff; padding:4px 10px; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,.07); }
+.last-answer.warn { background:#fff0f0; color:#c0392b; font-weight:600; }
+
+@media(orientation:landscape){
+  .btn-group { flex-direction:row; max-width:1040px; gap:18px; }
+  .csat-btn { flex:1; font-size:clamp(26px,3.2vw,38px); justify-content:center; }
+  .csat-btn .label { flex:0 1 auto; align-items:center; }
+  .main-question { margin-bottom:28px; }
+  .csat-btn { flex-direction:column; align-items:center; text-align:center; padding:28px 18px; gap:12px; }
+}
+
+/* ══ ダッシュボードページ ══ */
+#page-dash { background:#f0f4f8; flex-direction:column; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.dash-header { display:flex; align-items:center; justify-content:space-between; padding:20px 24px 0; flex-shrink:0; }
+.dash-header h2 { font-size:18px; font-weight:600; color:#1a2b3c; }
+.dash-updated { font-size:11px; color:#9aaabb; margin-top:3px; }
+.back-btn { display:flex; align-items:center; gap:6px; background:none; border:none; font-size:14px; color:#1D9E75; font-weight:500; cursor:pointer; padding:6px 0; }
+.period-tabs { display:flex; gap:8px; padding:16px 24px 0; flex-shrink:0; }
+.tab-btn { flex:1; padding:9px; border-radius:10px; border:1.5px solid #d0dde8; background:#fff; font-size:13px; font-weight:500; color:#5a7080; cursor:pointer; transition:all .15s; }
+.tab-btn.active { background:#1D9E75; border-color:#1D9E75; color:#fff; }
+.dash-body { padding:16px 24px 32px; display:flex; flex-direction:column; gap:16px; }
+
+/* KPIカード */
+.kpi-row { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.kpi-card { background:#fff; border-radius:16px; padding:16px 14px; text-align:center; box-shadow:0 1px 6px rgba(0,0,0,.06); }
+.kpi-label { font-size:11px; color:#7a8fa6; margin-bottom:6px; }
+.kpi-value { font-size:28px; font-weight:600; color:#1a2b3c; line-height:1; }
+.kpi-sub { font-size:11px; margin-top:5px; }
+.kpi-green { color:#0a6644; }
+.kpi-gray  { color:#7a8fa6; }
+.kpi-red   { color:#c0392b; }
+
+/* 警告バナー */
+.alert-banner { background:#fff0f0; border:1.5px solid #f5c4c4; border-radius:12px; padding:12px 16px; display:flex; align-items:center; gap:10px; font-size:13px; color:#9b3620; font-weight:500; }
+
+/* 内訳バー */
+.breakdown-card { background:#fff; border-radius:16px; padding:18px; box-shadow:0 1px 6px rgba(0,0,0,.06); }
+.card-title { font-size:13px; font-weight:600; color:#1a2b3c; margin-bottom:14px; }
+.bar-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.bar-row:last-child { margin-bottom:0; }
+.bar-emoji { font-size:18px; width:24px; }
+.bar-lbl { font-size:12px; color:#5a7080; width:30px; flex-shrink:0; }
+.bar-bg { flex:1; height:12px; background:#eef1f5; border-radius:99px; overflow:hidden; }
+.bar-fill { height:100%; border-radius:99px; transition:width .6s ease; }
+.bar-cnt { font-size:12px; color:#1a2b3c; width:36px; text-align:right; flex-shrink:0; }
+
+/* トレンドグラフ */
+.trend-card { background:#fff; border-radius:16px; padding:18px; box-shadow:0 1px 6px rgba(0,0,0,.06); }
+.trend-svg-wrap { width:100%; overflow:hidden; }
+.status-msg { text-align:center; padding:32px; font-size:14px; color:#7a8fa6; }
+
+@media(orientation:landscape){
+  .kpi-row { grid-template-columns:repeat(3,1fr); }
+  .dash-body { padding:14px 24px 24px; gap:14px; }
+}
+
+/* 第3弾：ボタンのデザイン */
+.nb { display:inline-block; }
+.csat-btn { text-align:left; }
+.csat-btn .label { display:flex; flex-direction:column; gap:6px; }
+.csat-btn .lead { font-size:.62em; font-weight:600; opacity:.95; line-height:1.3; }
+.csat-btn .key  { font-size:1em; font-weight:800; line-height:1.3; }
+.btn-none      { background:#1a6fa8; color:#fff; }
+.btn-called    { background:#0f7a5a; color:#fff; }
+.btn-notcalled { background:#b85a00; color:#fff; }
+.last-answer .q-warn { color:#b85a00; font-weight:700; margin-left:6px; }
+.range-label { padding:10px 24px 0; font-size:12px; color:#5a7080; }
+.note-line { font-size:11px; color:#7a8fa6; margin-top:10px; line-height:1.6; }
+#dash-content { display:flex; flex-direction:column; gap:12px; }
+.info-banner { background:#fff8e6; border:1.5px solid #f5d98a; border-radius:12px; padding:12px 16px; font-size:13px; color:#7a5500; font-weight:500; }
+</style>
+</head>
+<body>
+
+<!-- ══ 患者入力ページ ══ -->
+<div id="page-csat" class="page active">
+  <div id="screen-main" class="screen active">
+    <p class="hospital-name">さとう記念病院</p>
+    <h1 class="main-question">受診の際、<br>受付から会計まで、<br><span class="nb">迷うことは</span><span class="nb">ありませんでしたか？</span></h1>
+    <div class="btn-group">
+      <button class="csat-btn btn-none" onclick="onTap('neutral')">
+        <span class="emoji">😊</span>
+        <span class="label"><span class="key">迷わなかった</span></span>
+      </button>
+      <button class="csat-btn btn-called" onclick="onTap('satisfied')">
+        <span class="emoji">🙂</span>
+        <span class="label"><span class="lead">迷ったが、職員から</span><span class="key"><span class="nb">声をかけて</span><span class="nb">もらえた</span></span></span>
+      </button>
+      <button class="csat-btn btn-notcalled" onclick="onTap('dissatisfied')">
+        <span class="emoji">😞</span>
+        <span class="label"><span class="lead">迷ったが、職員から</span><span class="key"><span class="nb">声をかけて</span><span class="nb">もらえなかった</span></span></span>
+      </button>
+    </div>
+    <p class="anon-note">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      回答は完全に匿名です
+    </p>
+  </div>
+
+  <!-- サンクス -->
+  <div id="screen-thanks" class="screen">
+    <div class="check-wrap">
+      <svg viewBox="0 0 52 52" fill="none" width="52" height="52">
+        <circle cx="26" cy="26" r="26" fill="#C8EFE0"/>
+        <path d="M14 27l9 9 15-16" stroke="#0a6644" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <h2 class="thanks-title">ご協力ありがとうございました。</h2>
+    <p class="thanks-sub">どうぞ気をつけてお帰りください。</p>
+    <div class="progress-wrap"><div class="progress-fill" id="progress-fill" style="width:100%"></div></div>
+    <p class="countdown-txt" id="countdown-txt">3秒後にリセットします</p>
+  </div>
+
+  <!-- 最終回答時刻・未送信件数（職員向けの小さな表示） -->
+  <div class="last-answer" id="last-answer" style="display:none">最終回答：<span id="last-answer-time"></span><span id="queue-badge"></span></div>
+
+  <!-- ダッシュボードボタン（長押し2秒で開く） -->
+  <button class="dash-fab" id="dash-fab" aria-label="ダッシュボード（長押し）"
+    onmousedown="startHold()" onmouseup="cancelHold()" onmouseleave="cancelHold()"
+    ontouchstart="startHold()" ontouchend="cancelHold()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+      <rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+    </svg>
+  </button>
+  <div class="dash-fab-hint" id="dash-hint">長押しでダッシュボードを開きます</div>
+
+  <!-- 衛生POP -->
+  <div class="hygiene-badge">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    定期的に除菌しています
+  </div>
+</div>
+
+<!-- ══ ダッシュボードページ ══ -->
+<div id="page-dash" class="page">
+  <div class="dash-header">
+    <div>
+      <h2>📊 集計ダッシュボード</h2>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="dash-updated" id="dash-updated"></div>
+        <button onclick="loadDash()" style="font-size:11px;padding:4px 10px;border-radius:8px;border:1px solid #d0dde8;background:#fff;color:#1D9E75;font-weight:500;cursor:pointer;">更新</button>
+        <span id="dash-queue" style="font-size:11px;color:#b85a00;font-weight:600;"></span>
+      </div>
+    </div>
+    <button class="back-btn" onclick="showCsat()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+      入力画面に戻る
+    </button>
+  </div>
+
+  <div class="period-tabs">
+    <button class="tab-btn active" onclick="setPeriod('today',this)">今日</button>
+    <button class="tab-btn" onclick="setPeriod('week7',this)">直近7日</button>
+    <button class="tab-btn" onclick="setPeriod('measure',this)">累計</button>
+  </div>
+  <div class="range-label" id="range-label"></div>
+  <div class="dash-body">
+    <div id="dash-content"><p class="status-msg">読み込み中…</p></div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+// ▼ Apps ScriptのURL（第3弾用）
+// ══════════════════════════════════════════════
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbzLaVjRD1xMNFhhyofIuoc2E0RCTYNjhn6F4SZDesR6Kd1uAeZq5NEt8WigHg_6UAfAXA/exec';
+
+// 保存値と回答の対応
+//   neutral      = 迷わなかった
+//   satisfied    = 迷ったが、職員から声をかけてもらえた
+//   dissatisfied = 迷ったが、職員から声をかけてもらえなかった
+// 主指標：先行声かけ率 = 声をかけてもらえた ÷ 迷った方（声をかけてもらえた＋もらえなかった）
+
+// ══ 送信キュー（通信が切れても回答を失わない） ══
+const QKEY = 'mayoi_queue_v1';
+let queue = [];
+try { queue = JSON.parse(localStorage.getItem(QKEY) || '[]'); } catch(e) { queue = []; }
+function persistQueue() { try { localStorage.setItem(QKEY, JSON.stringify(queue)); } catch(e) {} }
+function newId() {
+  try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch(e) {}
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+let flushing = false;
+async function flushQueue() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    while (queue.length) {
+      const item = queue[0];
+      const form = new FormData();
+      form.append('payload', JSON.stringify(item));
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        await fetch(GAS_URL, { method:'POST', mode:'no-cors', body: form, signal: ctrl.signal });
+      } catch(e) {
+        clearTimeout(timer);
+        break;                      // 通信できない：キューに残して次の機会に再送
+      }
+      clearTimeout(timer);
+      queue = queue.filter(x => x.id !== item.id);   // 送れた回答だけ取り除く
+      persistQueue();
+    }
+  } finally {
+    flushing = false;
+    updateQueueBadge();
+  }
+}
+function updateQueueBadge() {
+  const n = queue.length;
+  const b = document.getElementById('queue-badge');
+  b.innerHTML = n > 0 ? '<span class="q-warn">未送信 ' + n + '件</span>' : '';
+  document.getElementById('dash-queue').textContent = n > 0 ? '未送信 ' + n + '件（通信を待っています）' : '';
+  if (n > 0) document.getElementById('last-answer').style.display = 'block';
+}
+window.addEventListener('online', flushQueue);
+setInterval(flushQueue, 60000);
+
+// ══ CSAT送信 ══
+let busy = false;
+
+function onTap(rating) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('.csat-btn').forEach(b => b.disabled = true);
+
+  // 回答をキューに入れてから送信（失敗しても残り、あとで再送される）
+  queue.push({ id: newId(), rating: rating, timestamp: new Date().toISOString() });
+  persistQueue();
+  flushQueue();
+
+  // 最終回答時刻を更新
+  lastAnswerTime = new Date();
+  updateElapsed();
+  document.getElementById('last-answer').style.display = 'block';
+  updateQueueBadge();
+
+  // サンクス画面へ
+  document.getElementById('screen-main').classList.remove('active');
+  document.getElementById('screen-thanks').classList.add('active');
+
+  const fill = document.getElementById('progress-fill');
+  fill.style.transition = 'none';
+  fill.style.width = '100%';
+  void fill.offsetWidth;
+  fill.style.transition = 'width 3s linear';
+  fill.style.width = '0%';
+
+  let s = 3;
+  const txt = document.getElementById('countdown-txt');
+  const iv = setInterval(()=>{
+    s--;
+    txt.textContent = s > 0 ? s+'秒後にリセットします' : 'リセット中…';
+    if(s<=0){ clearInterval(iv); resetCsat(); }
+  },1000);
+}
+
+function resetCsat() {
+  document.getElementById('screen-thanks').classList.remove('active');
+  document.getElementById('screen-main').classList.add('active');
+  document.querySelectorAll('.csat-btn').forEach(b => b.disabled = false);
+  busy = false;
+}
+
+// ══ 最終回答からの経過時間タイマー ══
+let lastAnswerTime = null;
+
+function updateElapsed() {
+  if (!lastAnswerTime) return;
+  const el = document.getElementById('last-answer');
+  const elTime = document.getElementById('last-answer-time');
+  const diff = Math.floor((Date.now() - lastAnswerTime.getTime()) / 60000); // 分
+  const hm = lastAnswerTime.getHours() + ':' + String(lastAnswerTime.getMinutes()).padStart(2,'0');
+
+  if (diff < 1) {
+    elTime.textContent = hm + '（たった今）';
+    el.classList.remove('warn');
+  } else if (diff < 30) {
+    elTime.textContent = hm + '（' + diff + '分前）';
+    el.classList.remove('warn');
+  } else {
+    elTime.textContent = hm + '（' + diff + '分経過）';
+    el.classList.add('warn'); // 30分以上で警告色
+  }
+}
+setInterval(updateElapsed, 60000);
+
+// ══ ダッシュボード長押し制御（2秒） ══
+let holdTimer = null;
+
+function startHold() {
+  const hint = document.getElementById('dash-hint');
+  hint.classList.add('show');
+  holdTimer = setTimeout(()=>{
+    hint.classList.remove('show');
+    showDash();
+  }, 2000);
+}
+function cancelHold() {
+  clearTimeout(holdTimer);
+  document.getElementById('dash-hint').classList.remove('show');
+}
+
+// ══ ページ切り替え ══
+function showDash() {
+  document.getElementById('page-csat').classList.remove('active');
+  document.getElementById('page-dash').classList.add('active');
+  updateQueueBadge();
+  loadDash();
+}
+function showCsat() {
+  document.getElementById('page-dash').classList.remove('active');
+  document.getElementById('page-csat').classList.add('active');
+}
+
+// ══ ダッシュボード ══
+let currentPeriod = 'today';
+
+function setPeriod(period, btn) {
+  currentPeriod = period;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  loadDash();
+}
+
+function ymd(d) { return d.getFullYear() + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + String(d.getDate()).padStart(2,'0'); }
+function md(d)  { return (d.getMonth()+1) + '/' + d.getDate(); }
+
+function rangeText(d) {
+  const now = new Date();
+  if (currentPeriod === 'today') {
+    return '集計期間：' + ymd(now) + '（' + ['日','月','火','水','木','金','土'][now.getDay()] + '）';
+  }
+  if (currentPeriod === 'week7') {
+    const from = new Date(now); from.setDate(from.getDate() - 6);
+    return '集計期間：' + md(from) + '〜' + md(now) + '（直近7日間）';
+  }
+  return d && d.measureStart ? '集計期間：測定開始 ' + d.measureStart + '〜 今日まで' : '集計期間：測定開始日〜今日まで';
+}
+
+async function loadDash() {
+  const el = document.getElementById('dash-content');
+  el.innerHTML = '<p class="status-msg">読み込み中…</p>';
+  document.getElementById('range-label').textContent = '';
+
+  try {
+    const res  = await fetch(GAS_URL + '?period=' + currentPeriod);
+    const data = await res.json();
+    el.innerHTML = renderDash(data);
+    document.getElementById('range-label').textContent = rangeText(data);
+
+    const now = new Date();
+    document.getElementById('dash-updated').textContent =
+      '最終更新：' + now.getHours() + ':' + String(now.getMinutes()).padStart(2,'0');
+  } catch(e) {
+    el.innerHTML = '<p class="status-msg">データ取得に失敗しました。<br>接続を確認してください。</p>';
+  }
+}
+
+// ══ 集計 ══
+function calc(d) {
+  const none      = (d && d.neutral)      || 0;  // 迷わなかった
+  const called    = (d && d.satisfied)    || 0;  // 迷ったが、職員から声をかけてもらえた
+  const notcalled = (d && d.dissatisfied) || 0;  // 迷ったが、職員から声をかけてもらえなかった
+  const total = none + called + notcalled;
+  const lost  = called + notcalled;              // 迷った方（先行声かけ率の分母）
+  return {
+    none, called, notcalled, total, lost,
+    nonePct:   total > 0 ? Math.round(none      / total * 100) : 0,
+    calledPct: total > 0 ? Math.round(called    / total * 100) : 0,
+    notPct:    total > 0 ? Math.round(notcalled / total * 100) : 0,
+    lostPct:   total > 0 ? Math.round(lost      / total * 100) : null,
+    callRate:  lost  > 0 ? Math.round(called    / lost  * 100) : null,
+    notRate:   lost  > 0 ? Math.round(notcalled / lost  * 100) : null
+  };
+}
+
+function renderDash(d) {
+  const c = calc(d);
+  const p = d.prev ? calc(d.prev) : null;
+
+  const periodLabel = { today:'本日', week7:'直近7日', measure:'累計' };
+  const cmpLabel    = { today:'昨日比', week7:'前7日間比', measure:'' };
+  const pLabel = periodLabel[currentPeriod] || '';
+  const cmp    = cmpLabel[currentPeriod] || '';
+
+  const diff = (p && p.callRate !== null && c.callRate !== null) ? (c.callRate - p.callRate) : null;
+  const diffHtml = diff !== null
+    ? `<span style="font-size:11px;font-weight:600;color:${diff >= 0 ? '#0a6644' : '#b85a00'};margin-left:4px;">${diff >= 0 ? '▲' : '▼'}${Math.abs(diff)}pt（${cmp}）</span>`
+    : '';
+
+  // 迷った方が少ないときは率がぶれるため、参考値と表示する（目標や合否の判定はしない）
+  const lowNHtml = (c.total > 0 && c.lost < 10)
+    ? `<div class="info-banner">🟡 迷った方が${c.lost}件のため、先行声かけ率は参考値です（件数が貯まってからご覧ください）</div>`
+    : '';
+
+  const pts = (d.trend || []);
+  const trendSvg = pts.length >= 2
+    ? buildTrend(pts)
+    : '<p style="font-size:12px;color:#9aaabb;text-align:center;padding:12px 0;">データが2区間以上になるとグラフが表示されます</p>';
+
+  return `
+  ${lowNHtml}
+  <div class="kpi-row">
+    <div class="kpi-card">
+      <div class="kpi-label">${pLabel} 先行声かけ率</div>
+      <div style="display:flex;align-items:baseline;justify-content:center;gap:4px;">
+        <div class="kpi-value">${c.callRate !== null ? c.callRate + '%' : '-'}</div>${diffHtml}
+      </div>
+      <div class="kpi-sub kpi-gray">声をかけてもらえた ÷ 迷った方（${c.lost}件）</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">${pLabel} 総回答数</div>
+      <div class="kpi-value">${c.total}</div>
+      <div class="kpi-sub kpi-gray">件</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">${pLabel} 迷い率</div>
+      <div class="kpi-value">${c.lostPct !== null ? c.lostPct + '%' : '-'}</div>
+      <div class="kpi-sub kpi-gray">迷った方 ÷ 全回答</div>
+    </div>
+  </div>
+
+  <div class="breakdown-card">
+    <div class="card-title">回答内訳</div>
+    <div class="bar-row">
+      <span class="bar-emoji">😊</span>
+      <span class="bar-lbl" style="width:215px;font-size:11px;white-space:nowrap;">迷わなかった</span>
+      <div class="bar-bg"><div class="bar-fill" style="width:${c.nonePct}%;background:#7a8fa6"></div></div>
+      <span class="bar-cnt" style="width:84px;">${c.none}件（${c.nonePct}%）</span>
+    </div>
+    <div class="bar-row">
+      <span class="bar-emoji">🙂</span>
+      <span class="bar-lbl" style="width:215px;font-size:11px;white-space:nowrap;">迷ったが、声をかけてもらえた</span>
+      <div class="bar-bg"><div class="bar-fill" style="width:${c.calledPct}%;background:#0f7a5a"></div></div>
+      <span class="bar-cnt" style="width:84px;">${c.called}件（${c.calledPct}%）</span>
+    </div>
+    <div class="bar-row">
+      <span class="bar-emoji">😞</span>
+      <span class="bar-lbl" style="width:215px;font-size:11px;white-space:nowrap;">迷ったが、声をかけてもらえなかった</span>
+      <div class="bar-bg"><div class="bar-fill" style="width:${c.notPct}%;background:#b85a00"></div></div>
+      <span class="bar-cnt" style="width:84px;">${c.notcalled}件（${c.notPct}%）</span>
+    </div>
+    <div class="note-line">職員から声がなかった割合（声をかけてもらえなかった ÷ 迷った方）：${c.notRate !== null ? c.notRate + '%' : '-'}</div>
+  </div>
+
+  <div class="trend-card">
+    <div class="card-title">先行声かけ率トレンド（声をかけてもらえた ÷ 迷った方）<span style="font-size:10px;color:#9aaabb;margin-left:6px;">${pLabel}</span></div>
+    <div class="trend-svg-wrap">${trendSvg}</div>
+    <div class="note-line">※迷った方が分母の割合です。迷った方が0件の区間は表示されません</div>
+  </div>`;
+}
+
+function buildTrend(pts) {
+  const W=320, H=90, pad=24;
+  const color = '#0f7a5a';
+  const values = pts.map(p => p.value);
+  const labels = pts.map(p => p.label);
+  const maxV = 100, minV = 0;
+
+  const xStep=(W-pad*2)/(pts.length-1);
+  const toY=v=>H-pad-(v-minV)/(maxV-minV)*(H-pad*2);
+  const toX=i=>pad+i*xStep;
+
+  const path='M'+values.map((v,i)=>`${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join('L');
+  const area=path+`L${toX(pts.length-1).toFixed(1)},${H} L${toX(0).toFixed(1)},${H} Z`;
+  const dots=values.map((v,i)=>`<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="4" fill="${color}"/>`).join('');
+  const xlbls=labels.map((l,i)=>`<text x="${toX(i).toFixed(1)}" y="${H}" font-size="9" fill="#9aaabb" text-anchor="middle">${l}</text>`).join('');
+  const lastVal = values[values.length-1];
+  const lastX=toX(pts.length-1);
+  const lastY=toY(lastVal);
+
+  return `<svg viewBox="0 0 ${W} ${H+4}" xmlns="http://www.w3.org/2000/svg" style="width:100%">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${color}" stop-opacity=".15"/>
+        <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <path d="${area}" fill="url(#g)"/>
+    <path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${dots}
+    <text x="${lastX}" y="${(lastY-8).toFixed(1)}" font-size="10" fill="${color}" font-weight="600" text-anchor="middle">${lastVal}%</text>
+    ${xlbls}
+  </svg>`;
+}
+
+// 起動時：前回送れなかった回答があれば再送
+updateQueueBadge();
+flushQueue();
+</script>
+</body>
+</html>
